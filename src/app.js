@@ -22,6 +22,9 @@ export function createApp({ now }) {
       let raw = '';
       for await (const chunk of req) raw += chunk;
       const { room, date, start, end } = JSON.parse(raw);
+      if (!room || !date || !start || !end || end <= start) {
+        return send(400, { error: 'Giờ kết thúc phải sau giờ bắt đầu' });
+      }
       const clash = bookings.some((b) =>
         b.status === 'Đã đặt' && b.room === room && b.date === date &&
         start < b.end && b.start < end);
@@ -35,6 +38,9 @@ export function createApp({ now }) {
     if (req.method === 'POST' && cancel) {
       const booking = bookings.find((b) => b.id === Number(cancel[1]));
       if (!booking) return send(404, { error: 'Không tìm thấy lịch' });
+      if (booking.status === 'Đã hủy') {
+        return send(409, { error: 'Lịch này đã được hủy trước đó' });
+      }
       if (!hasNotStarted(booking, now())) {
         return send(409, { error: 'Không thể hủy lịch đã bắt đầu' });
       }
