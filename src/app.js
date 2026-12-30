@@ -4,6 +4,22 @@ function hasNotStarted(booking, currentTime) {
   return `${booking.date}T${booking.start}` > currentTime;
 }
 
+function isValidBookingInput({ room, date, start, end }) {
+  return Boolean(room && date && start && end && end > start);
+}
+
+function hasTimeConflict(bookings, { room, date, start, end }) {
+  return bookings.some(
+    (b) => b.status === 'Đã đặt' && b.room === room && b.date === date && start < b.end && b.start < end,
+  );
+}
+
+async function readJsonBody(req) {
+  let raw = '';
+  for await (const chunk of req) raw += chunk;
+  return JSON.parse(raw);
+}
+
 // now: hàm trả về thời điểm hiện tại, dạng 'YYYY-MM-DDTHH:MM'
 export function createApp({ now }) {
   const bookings = [];
@@ -19,17 +35,21 @@ export function createApp({ now }) {
     }
 
     if (req.method === 'POST' && req.url === '/bookings') {
-      let raw = '';
-      for await (const chunk of req) raw += chunk;
-      const { room, date, start, end } = JSON.parse(raw);
-      if (!room || !date || !start || !end || end <= start) {
+      const payload = await readJsonBody(req);
+      if (!isValidBookingInput(payload)) {
         return send(400, { error: 'Giờ kết thúc phải sau giờ bắt đầu' });
       }
-      const clash = bookings.some((b) =>
-        b.status === 'Đã đặt' && b.room === room && b.date === date &&
-        start < b.end && b.start < end);
-      if (clash) return send(409, { error: 'Phòng đã có lịch trong giờ này' });
-      const booking = { id: bookings.length + 1, room, date, start, end, status: 'Đã đặt' };
+      if (hasTimeConflict(bookings, payload)) {
+        return send(409, { error: 'Phòng đã có lịch trong giờ này' });
+      }
+      const booking = {
+        id: bookings.length + 1,
+        room: payload.room,
+        date: payload.date,
+        start: payload.start,
+        end: payload.end,
+        status: 'Đã đặt',
+      };
       bookings.push(booking);
       return send(201, booking);
     }
